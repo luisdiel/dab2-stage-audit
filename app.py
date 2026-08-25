@@ -7,6 +7,7 @@ Replaces the local HTML tool with a shared, synchronized version.
 Run locally: streamlit run app.py
 Deploy: Push to GitHub → connect to Streamlit Community Cloud
 """
+import pytz
 import streamlit as st
 import pandas as pd
 from datetime import datetime, date
