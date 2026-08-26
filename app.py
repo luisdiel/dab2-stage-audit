@@ -179,47 +179,6 @@ def init_db():
 
 db = init_db()
 
-# ─── Period Schedule ─────────────────────────────────────────────────────────
-PERIOD_SCHEDULE = {
-    # Night shifts (FHN, BHN): 6:00 PM – 6:00 AM (extended for Peak)
-    "FHN": {
-        "P1": (dtime(18, 0), dtime(22, 30)),   # 6:00 PM - 10:30 PM
-        "P2": (dtime(22, 30), dtime(2, 30)),    # 10:30 PM - 2:30 AM (crosses midnight)
-        "P3": (dtime(2, 30), dtime(6, 0)),      # 2:30 AM - 6:00 AM (Peak ready)
-    },
-    "BHN": {
-        "P1": (dtime(18, 0), dtime(22, 30)),
-        "P2": (dtime(22, 30), dtime(2, 30)),
-        "P3": (dtime(2, 30), dtime(6, 0)),      # Extended for Peak
-    },
-    # Day shifts (FHD, BHD): 6:30 AM – 6:00 PM (Peak ready)
-    "FHD": {
-        "P1": (dtime(6, 30), dtime(11, 30)),    # 6:30 AM - 11:30 AM (Peak ready)
-        "P2": (dtime(11, 30), dtime(15, 30)),   # 11:30 AM - 3:30 PM
-        "P3": (dtime(15, 30), dtime(18, 0)),    # 3:30 PM - 6:00 PM
-    },
-    "BHD": {
-        "P1": (dtime(6, 30), dtime(11, 30)),    # Peak ready
-        "P2": (dtime(11, 30), dtime(15, 30)),
-        "P3": (dtime(15, 30), dtime(18, 0)),
-    },
-}
-
-def get_current_period(shift: str) -> str:
-    """Determine the current period based on the time of day and shift."""
-    now = datetime.now().time()
-    schedule = PERIOD_SCHEDULE.get(shift, {})
-    for period, (start, end) in schedule.items():
-        if start <= end:
-            # Normal range (doesn't cross midnight)
-            if start <= now < end:
-                return period
-        else:
-            # Crosses midnight (e.g. 10:30 PM to 2:30 AM)
-            if now >= start or now < end:
-                return period
-    return None  # Outside all periods
-
 # ─── Load QR Map ─────────────────────────────────────────────────────────────
 if "qr_map" not in st.session_state:
     st.session_state.qr_map = load_qr_map()
@@ -275,24 +234,11 @@ with st.sidebar:
     audit_date = st.date_input("Audit Date", value=date.today())
     audit_date_str = audit_date.strftime("%Y-%m-%d")
     
-    # Period
+    # Period (free selection - no schedule restrictions)
     st.markdown("**Period**")
-    
-    # Auto-detect current period
-    auto_period = get_current_period(shift)
-    period_options = ["P1", "P2", "P3"]
-    default_idx = period_options.index(auto_period) if auto_period in period_options else 0
-    
-    period = st.radio("Period", period_options, 
-                      index=default_idx,
+    period = st.radio("Period", ["P1", "P2", "P3"], 
                       horizontal=True, label_visibility="collapsed",
                       key="period_radio")
-    
-    if auto_period:
-        if period != auto_period:
-            st.warning(f"⚠️ Current time is in **{auto_period}**. You selected {period}.")
-    else:
-        st.info("ℹ️ Outside scheduled period hours.")
 
     st.markdown("---")
     
@@ -457,17 +403,23 @@ with tab1:
         st.markdown("---")
         st.markdown("### Step 2 — Container & Flags")
         
-        col_cont, col_tt = st.columns([3, 1])
+        container_id = st.text_input("Scan / Type Container ID", 
+                                     placeholder="Scan container barcode",
+                                     key=f"container_input_{st.session_state.input_counter}")
         
-        with col_cont:
-            container_id = st.text_input("Scan / Type Container ID", 
-                                         placeholder="Scan container barcode",
-                                         key=f"container_input_{st.session_state.input_counter}")
-        
-        with col_tt:
-            if container_id:
-                tt_url = TT_BASE + container_id
-                st.markdown(f"<br>[🔎 Trouble Tool]({tt_url})", unsafe_allow_html=True)
+        # Auto-open Trouble Tool when container is scanned
+        if container_id:
+            tt_url = TT_BASE + container_id
+            # JavaScript auto-open in new tab
+            st.components.v1.html(
+                f"""
+                <script>
+                    window.open("{tt_url}", "_blank");
+                </script>
+                """,
+                height=0
+            )
+            st.markdown(f"🔎 [Trouble Tool opened for **{container_id}**]({tt_url})")
         
         # Flag toggles
         st.markdown("**Flags:**")
@@ -699,3 +651,4 @@ with tab4:
                 db._save()
                 st.toast("Audit data cleared!")
                 st.rerun()
+
